@@ -149,6 +149,9 @@ FakeIMAP.put("INBOX", raw("c@x", "news@shop.jp", "b@spam-esp.jp", rcv="by mta.ya
 run()
 assert not any(b"c@x" in r for r in inbox()), "再送スパムが救済扱いで素通りした"
 assert "spam-esp.jp" not in fm.load_esp_whitelist(fm.load_config("S"))
+# 見逃し記録済みのメールが受信箱と迷惑メールを往復しても、user_junked は 1 回だけ
+FakeIMAP.move("Bulk Mail", "INBOX", "b@x"); run()
+FakeIMAP.move("INBOX", "Bulk Mail", "b@x"); run()
 decisions = [json.loads(l)["decision"] for l in fm.JUDGMENT_LOG.read_text().splitlines()]
-assert "user_rescued" in decisions and "user_junked" in decisions
+assert "user_rescued" in decisions and decisions.count("user_junked") == 1
 print("LEARNING TEST OK")

@@ -376,9 +376,10 @@ def remember(sec_state: dict, msg: email.message.Message, verdict: str, reason: 
     if not mid:
         return
     seen = sec_state.setdefault("seen", {})
-    seen.pop(mid, None)
+    old = seen.pop(mid, None) or {}
     seen[mid] = {"verdict": verdict, "rcv": delivery_id(msg), "rp": extract_domain(msg.get("Return-Path", "")),
-                 "mismatch": reason.startswith("Domain mismatch")}
+                 "mismatch": reason.startswith("Domain mismatch"),
+                 "junked": verdict == "junked" or old.get("junked", False)}
     while len(seen) > SEEN_LIMIT:
         del seen[next(iter(seen))]
 
@@ -404,7 +405,8 @@ def scan_user_junked(conn: imaplib.IMAP4_SSL, junk_imap: str, section: str, sec_
                 continue
             msg = email.message_from_bytes(raw[0][1])
             rec = seen.get(msg.get("Message-ID", "").strip())
-            if same_delivery(rec, msg) and rec["verdict"] == "kept":
+            # 同じメールが受信箱と迷惑メールを往復しても（Yahoo 側の振り分け等）記録は 1 回だけ
+            if same_delivery(rec, msg) and rec["verdict"] == "kept" and not rec.get("junked"):
                 rp = extract_domain(msg.get("Return-Path", ""))
                 fr = extract_domain(msg.get("From", ""))
                 log(f"[{section}] 見逃し検出（ユーザーが迷惑メールへ移動）: {decode_subject(msg)!r}"
